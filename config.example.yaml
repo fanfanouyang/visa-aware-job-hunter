@@ -1,0 +1,203 @@
+# ─── Job Hunter configuration ──────────────────────────────────
+# All behaviour is tuned here; no code changes needed.
+#
+# API keys: fill them in below OR provide them as environment variables
+# (ADZUNA_APP_ID, ADZUNA_APP_KEY, JOOBLE_API_KEY, SERPAPI_API_KEY, REED_API_KEY).
+# Environment variables take precedence — that is how GitHub Actions injects Secrets.
+# Keep your real config.yaml out of version control (see .gitignore); commit only this example.
+
+run:
+  mock: false          # true = run the full pipeline on built-in mock data (no keys needed)
+  fresh_days: 7        # only ingest postings published in the last N days
+
+countries:             # enable/disable target countries; priority affects scoring
+  nl: {enabled: true,  priority: high,   name: Netherlands}
+  ie: {enabled: true,  priority: high,   name: Ireland}
+  gb: {enabled: true,  priority: normal, name: United Kingdom}
+  sg: {enabled: false, priority: normal, name: Singapore}
+  au: {enabled: false, priority: normal, name: Australia}
+
+search_terms:          # keywords sent to keyword-search sources (Adzuna, Reed, SerpApi, Jooble)
+  - data analyst
+  - business intelligence analyst
+  - insights analyst
+  - business analyst
+
+serpapi:               # Google Jobs via SerpApi. Verified: no data for NL/IE; useful for UK/US only.
+  enabled: true
+  countries: [gb]      # UK only (NL/IE return nothing and would waste quota)
+  api_key: "YOUR_SERPAPI_KEY"
+  terms: []            # empty = use search_terms. Free tier is 250 searches/month; quota exhaustion is handled gracefully.
+
+reed:                  # UK job board. Free key: reed.co.uk/developers
+  api_key: "YOUR_REED_KEY"
+
+uk:                    # UK Home Office licensed-sponsor register (manual download)
+  sponsor_file: data/uk_sponsors.csv
+  # Download: search gov.uk for "Register of licensed sponsors workers" -> Download CSV,
+  # rename to uk_sponsors.csv and place in data/. Updated weekly; re-download to refresh.
+
+jooble:
+  api_key: "YOUR_JOOBLE_KEY"   # requested at jooble.org/api, delivered by email
+  countries: [ie]              # Ireland only (NL is covered by Adzuna); saves quota
+  # Free tier: 500 requests. Each search term per country costs 1 request per run.
+
+adzuna:
+  app_id: "YOUR_APP_ID"        # register at developer.adzuna.com
+  app_key: "YOUR_APP_KEY"
+  results_per_page: 50
+
+title_rules:
+  tier_1:              # 20 points
+    - data analyst
+    - junior data analyst
+    - graduate data analyst
+    - entry level data analyst
+  tier_2:              # 14 points
+    - bi analyst
+    - business intelligence analyst
+    - analytics analyst
+    - insights analyst
+    - reporting analyst
+    - marketing data analyst
+    - product data analyst
+    - financial data analyst
+    - data & analytics analyst
+  tier_3:              # 8 points, and the JD must contain one of require_keywords
+    enabled: true
+    require_keywords: [sql, dashboard, tableau, power bi, python, looker, qlik, data model]
+    titles:
+      - business analyst
+      - junior data scientist
+  exclude:             # discard if the title contains any of these
+    - senior
+    - lead
+    - principal
+    - staff
+    - manager
+    - head of
+    - director
+    - intern
+    - internship
+    - working student
+    - phd
+    - freelance        # employment types below cannot be sponsored
+    - zzp
+    - interim
+    - student
+    - tijdelijk        # Dutch for "temporary contract"; remove this line to include temp roles
+
+visa:
+  positive_keywords:   # JD contains any of these = sponsorship evidence
+    - visa sponsorship
+    - sponsorship available
+    - we sponsor
+    - work permit
+    - relocation support
+    - relocation package
+    - highly skilled migrant
+    - kennismigrant
+    - 30% ruling
+  negative_keywords:   # JD contains any of these = explicitly no sponsorship -> discard (logged)
+    - no sponsorship
+    - without sponsorship
+    - cannot sponsor
+    - unable to sponsor
+    - not able to sponsor
+    - must have right to work
+    - right to work in the netherlands
+    - eu citizens only
+    - eu work permit required
+  show_uncertain_section: true   # show the collapsible "no evidence" section in the report
+
+experience:
+  max_years: 3         # discard if the JD asks for >= this many years (0-2 yr target + 1 yr tolerance)
+
+salary_thresholds:     # annual sponsorship-visa salary floors (local currency). VERIFY against current policy.
+  nl: 45000            # NL highly-skilled-migrant, under-30 rate (approximate, example value)
+  gb: 31000            # UK Skilled Worker new-entrant rate (example value; check gov.uk)
+
+scoring:
+  weights: {title: 20, visa: 20, country: 10, salary: 15, experience: 15, freshness: 10, completeness: 10}
+  grades: {A: 80, B: 65, C: 50}   # D < 50, hidden from the main list by default
+
+sponsors:
+  manual_only: false   # true = never download; use the local snapshot only
+  ind_url: "https://ind.nl/en/public-register-recognised-sponsors/public-register-work"
+  snapshot_file: data/ind_sponsors_snapshot.txt   # fallback when the download fails
+  fuzzy_threshold: 0.92
+
+enrich:                # JD enrichment: fetch the full posting text via the job URL (Adzuna/Jooble give snippets)
+  enabled: true
+  max_fetch: 20        # max jobs fetched per run (keep low to avoid rate limits)
+  min_length: 800      # only fetch if the description is shorter than this
+  delay_seconds: 4     # pause between fetches
+  timeout: 15
+
+dutch_required:        # detect JDs that explicitly require Dutch (English title, Dutch requirement)
+  action: flag         # flag = label and penalize (still visible); exclude = discard
+  patterns:
+    - dutch language proficiency is mandatory
+    - dutch is required
+    - fluent in dutch
+    - dutch speaking
+    - beheersing van de nederlandse taal
+    - beheersing van het nederlands
+    - goede beheersing van nederlands
+    - nederlands en engels
+    - nederlandse taal is een vereiste
+    - je spreekt vloeiend nederlands
+    - uitstekende beheersing van de nederlandse
+
+training_companies:    # company names containing these -> "possible paid-training outfit" warning
+  - training
+  - academy
+  - bootcamp
+  - careers ltd
+
+intermediaries:        # known recruiters/staffing agencies/aggregators: not excluded, just labelled
+  - jobgether
+  - eiffel
+  - bright professionals
+  - independent recruiters
+  - unique
+  - stafide
+  - nlwerkt
+  - human capital
+  - oliver james
+  - michael page
+  - hays
+  - randstad
+  - adecco
+  - manpower
+  - robert half
+  - yacht
+  - brunel
+  - page personnel
+  # --- generic: a company with these words in its name IS an agency ---
+  - recruitment        # matched as whole words, so each form is listed
+  - recruiters
+  - recruiting
+  - recruitment agency
+  - staffing
+  - resourcing
+  - headhunters
+  # --- UK / IE agencies seen in the daily reports ---
+  - gold group
+  - oscar technology
+  - lancesoft
+  - mcs group
+  - harnham
+  - fruition
+  - apply4u
+  - pertemps
+  - sthree
+  - nigel frank
+  - la fosse
+  - searchability
+  - morgan mckinley
+  - sigmar
+  - reed
+  - spencer ogden
+  - huxley
+  - computer futures
